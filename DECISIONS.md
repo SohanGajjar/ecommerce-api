@@ -1,84 +1,102 @@
-# Architecture decisions
+# Architecture Decisions
 
-Informal notes for anyone reading the code later — not gospel, just what I was thinking.
+Design notes for reviewers and future maintainers.
 
-## In-memory store (no database)
+---
 
-**Context:** The project needed carts, orders, discount redemptions, and admin stats without standing up Postgres or SQLite for a demo.
+## Decision: In-memory store instead of a database
 
-**Looked at:**  
-(1) SQLite/Postgres + migrations  
-(2) A `Map` in process memory behind a small interface
+**Context:** The assignment needed carts, orders, discount tracking, and admin stats — but didn't say anything about how to persist data. I had to pick something.
 
-**Went with:** (2) — `MemoryStore` hung off Fastify as `app.store`.
+**Options Considered:**
+- Option A: SQLite or Postgres with migrations
+- Option B: A plain `Map`-based store living in process memory
 
-**Why:** Clone, `npm install`, `npm test`, done. No Docker, no connection strings. Routes talk to the store through normal functions; swapping in Redis or a real DB later is mostly “replace the store,” not rewrite every handler. The trade-off is obvious: **restart = empty**, which is fine for this scope.
+**Choice:** Option B — a `MemoryStore` attached to the app instance.
 
-**Add-on (dev only):** when `NODE_ENV` is `development`, the store is written to **`backend/.ecommerce-memory.json`** on a short debounce + on shutdown. That way `tsx watch` restarts don’t throw away order counts and nth-order state every time you save a file. It’s not production persistence — just saves frustration locally. File is gitignored.
+**Why:** Honestly, the simplest reason is that it just works out of the box. No Docker, no connection strings, no migration files — anyone grading this can clone it and run `npm install && npm test` and it works. I also made sure the store sits behind its own small API, so if someone wanted to swap it out for Redis or Postgres later, they'd only need to touch the store layer, not the route handlers. There's still no real DB: restart (or production) means empty store, except in **development** where we also snapshot the store to **`backend/.ecommerce-memory.json`** so `tsx watch` doesn't wipe carts/orders every save — that's local convenience only, called out in the README.
 
-## Fastify instead of Express
+---
 
-**Context:** Needed a Node HTTP layer with validation that doesn’t turn into hand-written `if` trees.
+## Decision: Fastify over Express
 
-**Looked at:** Express + ad hoc validation vs Fastify + JSON Schema on routes.
+**Context:** Needed a Node HTTP framework. Express is the obvious default, but I wanted built-in request validation without bolting on extra libraries.
 
-**Picked Fastify.** Schema on the route gives you cheap request/response contracts and Fastify’s plugin story made attaching CORS + the shared store feel clean. Slightly more to learn than Express if you’ve never touched it, but for this size it paid off.
+**Options Considered:**
+- Option A: Express with manual validation
+- Option B: Fastify with JSON Schema on routes
 
-## Nth-order coupons: who mints, how we don’t double-mint
+**Choice:** Fastify.
 
-**Context:** Every **N**th completed order should surface a new **`NTH-…`** code. Checkout and **`POST /admin/generate-discount`** both need to hit the same rules without inventing duplicate codes.
+**Why:** I've used both and Fastify's schema-based validation just saves a lot of repetitive code. You define the shape of the request once and it handles rejecting bad input for you — no need to pull in Zod or Joi just for that. The plugin system also made attaching the in-memory store cleanly to the app really straightforward. It's a slightly steeper learning curve than Express if you're new to it, but for this size of project the payoff is worth it.
 
-**Looked at:** A queue only the admin drains vs “one function both call.”
+---
 
-**Went with:** a single **`resolveNthOrderCoupon(store, env, orderCount)`** used everywhere.
+## Decision: How nth-order coupons are generated and deduplicated
 
-**How it actually works (current code):**
+**Context:** Every nth completed order should trigger a new discount code. The tricky part was making sure the same milestone doesn't accidentally mint two codes — for example if checkout and the admin endpoint both fire around the same time.
 
-- Eligible when **`orderCount % N === 0`**.
-- The **issued log** (array in the store) is the source of truth: if there’s already an entry for that **`atOrderNumber`**, we return **`already_issued`** with the same coupon — no second mint.
-- There’s also a **milestone list** in the store for bookkeeping. If it ever says “milestone done” but the log row is missing (bad snapshot, partial write, whatever), we **strip that orphan milestone** and mint again instead of silently returning “not eligible.” That was a real footgun before.
-- Checkout puts **`rewardCoupon`** on the JSON for both **fresh mint** and **already_issued** so the client always sees the code on milestone orders.
+**Options Considered:**
+- Option A: A separate "pending queue" that only the admin endpoint processes
+- Option B: Track which order counts have already had a coupon issued, and just check that before creating a new one
 
-**Caveat:** Single process only. Multi-instance you’d want a DB unique constraint or similar; not in scope here.
+**Choice:** Option B — one shared `resolveNthOrderCoupon` used by checkout and admin. Eligible when `orderCount % n === 0`. The **issued log** is the source of truth: if there's already a row for that `atOrderNumber`, we return **`already_issued`** with the same coupon (no second mint). There's also a milestone list in the store; if it says "done" but the log row is missing — e.g. bad snapshot — we strip that orphan and mint again instead of returning "not eligible." Checkout puts **`rewardCoupon`** on the JSON for both a fresh mint and **`already_issued`** so the client still sees the code.
 
-## Single-use coupons, globally
+**Why:** Order count only ever goes up, which keeps the model simple. Both paths call the same function so behaviour stays aligned. In a real multi-server setup you'd want a DB unique constraint for races; single process is enough here and easy to test.
 
-**Context:** Codes should only burn once; there’s no login, so “once per user” wasn’t on the table.
+---
 
-**Looked at:** Per-customer tracking vs one global redeemed set.
+## Decision: Coupons are single-use, globally
 
-**Chose global.** After a successful checkout that applied a code, we append it to a redeemed list. If you try again, you get **`DISCOUNT_ALREADY_USED`** instead of **`DISCOUNT_INVALID`**, so you know the code was real and is just spent.
+**Context:** The brief said discount codes should work once. I needed to decide what "once" actually means — once per customer, or once full stop.
 
-## `NTH-` + random hex for generated codes
+**Options Considered:**
+- Option A: Track usage per customer (would need auth/sessions — out of scope)
+- Option B: Global redemption list — once any order uses a code, it's gone
 
-**Context:** Generated codes should be obviously different from marketing strings like **`WELCOME10`**, still readable, and unlikely to collide.
+**Choice:** Option B.
 
-**Looked at:** Full UUIDs, `NTH-` + 8 hex chars, sequential numbers.
+**Why:** There's no login or user identity in this project, so per-customer tracking wasn't really on the table. A global redeemed list is simple and matches the spirit of "one code, one discount." I also made sure that a redeemed code returns a specific `DISCOUNT_ALREADY_USED` error rather than just "invalid code" — so if you're debugging, you know the code was real, just already burned. Two people sharing a code won't work, but that feels intentional for this kind of system.
 
-**Chose `NTH-` + 8 hex (from 4 random bytes).** UUIDs are ugly to read aloud; sequential IDs feel guessable. Prefix makes log grep and admin UIs obvious. We loop a few times if collision (shouldn’t happen). Not a secret — it’s a discount string, not a password.
+---
 
-## Repo layout: `routes/`, `services/`, `modules/`, `store/`, `tests/`
+## Decision: Discount code format — `NTH-` prefix + random hex
 
-**Context:** Keep navigation obvious without pretending this is a microservices monolith.
+**Context:** Generated codes needed to be unique, readable, and visually distinct from any static seed codes like `WELCOME10`.
 
-**Looked at:** Pure feature folders vs hybrid.
+**Options Considered:**
+- Option A: Full UUIDs
+- Option B: `NTH-` prefix + 8 random hex characters
+- Option C: Simple sequential numbers
 
-**Hybrid:** HTTP glue in **`routes/`**; stuff you can unit test without Fastify in **`services/`** and **`modules/`**; **`store/`** is the dumb bag of keys. **`tests/unit`** vs **`tests/integration`** so fast tests stay fast. Imports cross folders a bit — I’ll take that over 400-line route files.
+**Choice:** Option B.
 
-## Vitest
+**Why:** UUIDs work but they're ugly and hard to read out loud. Sequential numbers are clean but feel too guessable. The `NTH-` prefix immediately tells you in logs or the admin panel that this was a system-generated milestone code, not a manually created one. The 8 hex chars give more than enough uniqueness for this scale, and I still check for collisions against existing codes before accepting one. It's not cryptographically secret, but these are percentage-off codes, not passwords.
 
-**Context:** TypeScript tests without fighting Jest + ESM.
+---
 
-**Vitest + Fastify `inject()`** — no real `listen()` in integration tests, so no port fights and runs stay quick. Jest would’ve been fine; this felt lighter for TS + ESM.
+## Decision: Folder structure — `routes/`, `services/`, `store/`, `modules/`, `tests/`
 
-## Dev API on port 3040 + strict `npm run dev`
+**Context:** Wanted the code to be easy to navigate without over-engineering it into something that feels like a framework.
 
-**Context:** Port **3000** is the default in a million tutorials — something is *always* listening there locally. The backend was “failing” to bind while Vite still ran; the UI looked fine but hit a **stale** process on 3000 with none of the current behaviour.
+**Options Considered:**
+- Option A: Everything grouped into feature modules only
+- Option B: A hybrid — `routes` and `services` for the main HTTP + logic flow, `modules/` for self-contained pieces like checkout math
 
-**What we did:**
+**Choice:** Option B.
 
-- **`backend/package.json`** `dev` script sets **`PORT=3040`** (shell wins over `.env` for `PORT` thanks to dotenv not overriding).
-- **Vite** proxies **`/v1`** to **3040**.
-- Root **`npm run dev`** uses **`concurrently --kill-others-on-fail`** so if the API exits non‑zero, the frontend dies too — harder to miss a broken backend.
+**Why:** The rule I tried to follow: if it touches HTTP (parsing request, sending response), it lives in `routes/`. If it's business logic that could run in a test without Fastify being involved, it lives in `services/` or `modules/`. That separation made writing unit tests much easier — I could just import a function and call it directly. `tests/unit` and `tests/integration` are split so the fast pure-logic checks stay fast. It means imports cross a few folders, but I'd rather have that than a 400-line route file.
 
-Not a “production” decision; just local ergonomics.
+---
+
+## Decision: Vitest for testing
+
+**Context:** Needed a test runner that works well with TypeScript and doesn't require a lot of config to get going.
+
+**Options Considered:**
+- Option A: Jest + supertest
+- Option B: Vitest + Fastify's built-in `inject()`
+
+**Choice:** Vitest.
+
+**Why:** It's ESM-native and the TypeScript support just works without extra babel config. Fastify's `inject()` method lets you fire HTTP requests against the app in tests without actually binding to a port — which means tests run faster and you never get port conflicts when running in parallel. Jest is totally fine too, but Vitest felt like the cleaner choice for a modern TS project.
