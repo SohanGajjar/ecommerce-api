@@ -29,7 +29,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         }),
   });
 
-  await app.register(registerPlugins);
+  await app.register(registerPlugins, { env });
   await registerRoutes(app, env);
 
   app.setErrorHandler(async (error, request, reply) => {

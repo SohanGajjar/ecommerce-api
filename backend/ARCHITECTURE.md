@@ -11,8 +11,11 @@ flowchart TD
   buildApp --> plugins["registerPlugins()"]
   buildApp --> routes["registerRoutes()"]
   buildApp --> err["setErrorHandler()"]
+  plugins --> cors["@fastify/cors"]
   plugins --> mem["memory-store plugin"]
   routes --> health["GET /v1/health"]
+  routes --> products["GET /v1/products"]
+  routes --> checkout["POST /v1/checkout"]
 ```
 
 ## Folder map
@@ -22,13 +25,14 @@ flowchart TD
 | `src/server.ts` | Process entry: load env, build app, listen for traffic. |
 | `src/app.ts` | Composition root: Fastify instance, plugin registration, global error handler. |
 | `src/config/` | Environment parsing and caching (`zod` schemas live next to loaders). |
-| `src/plugins/` | Cross-cutting Fastify plugins (sensible defaults, memory store decoration). |
+| `src/plugins/` | Cross-cutting Fastify plugins (`@fastify/sensible`, CORS, memory store). |
 | `src/routes/` | HTTP route registration grouped by version prefix (`/v1`). |
+| `src/modules/` | Domain-oriented code (catalog seeds, checkout math, discount tables). |
 | `src/http/` | Request/response helpers that are not route-specific (error payload shaping). |
 | `src/lib/` | Pure utilities (`AppError`, `Result`) usable from domain code without importing Fastify. |
 | `src/infrastructure/` | Adapters for external-ish concerns; today this is the in-process `MemoryStore`. |
 
-Upcoming work (cart, checkout, discounts) should add **`src/modules/<bounded-context>/`** folders containing services + route files, keeping Fastify handlers as thin translators.
+Upcoming work (admin reporting, richer discount issuance) should extend **`src/modules/<bounded-context>/`** while keeping Fastify handlers as thin translators.
 
 ## Extension points (by design)
 

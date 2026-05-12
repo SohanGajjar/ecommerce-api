@@ -1,42 +1,52 @@
-# ecommerce-api
+# Ecommerce store (monorepo)
 
-HTTP API for cart, checkout, discounts, and admin reporting. This repository is being built in incremental chunks; the current milestone covers **project foundation** only (routing, configuration, error handling, in-memory store hook).
+This repository contains a **Fastify** HTTP API under `backend/` and a **React + Vite** storefront under `frontend/`.
 
-## Requirements
+## Prerequisites
 
-- Node.js 20.10+ (see `.nvmrc` for the team default)
+- Node.js 20.10+ (see `backend/.nvmrc`)
 
-## Quick start
+## Install
+
+From the repository root:
 
 ```bash
-cd ecommerce-api
-cp .env.example .env
 npm install
+```
+
+npm workspaces link `backend` and `frontend` dependencies.
+
+## Develop
+
+Run API and UI together (API on port **3000**, UI on **5173** with `/v1` proxied to the API):
+
+```bash
 npm run dev
 ```
 
-Smoke the service:
+Or run each workspace in its own terminal:
 
 ```bash
-curl -s http://localhost:3000/v1/health | jq
+npm run dev -w backend
+npm run dev -w frontend
 ```
 
-## Scripts
+### Environment
 
-| Script            | Purpose                          |
-| ----------------- | -------------------------------- |
-| `npm run dev`     | Watch mode via `tsx`             |
-| `npm run build`   | Emit `dist/` with `tsc`          |
-| `npm start`       | Run compiled output              |
-| `npm run typecheck` | `tsc --noEmit`                |
-| `npm run lint`    | ESLint (strict TypeScript rules) |
-| `npm run format`  | Prettier write                   |
-| `npm test`        | Vitest unit + integration smoke  |
+- **Backend:** copy `backend/.env.example` → `backend/.env` (optional; defaults work for local dev).
+- **Frontend:** optional `frontend/.env` with `VITE_API_BASE_URL` when the UI is not served behind the dev proxy (for example a deployed static build talking to a remote API).
 
-## Configuration
+## Quality gates
 
-Environment variables are validated with Zod at startup. See `.env.example` for the supported set and defaults.
+```bash
+npm test
+npm run lint
+npm run typecheck
+npm run build
+npm run format
+```
 
 ## Documentation
 
-- `ARCHITECTURE.md` — structural overview and extension points for upcoming features.
+- `backend/README.md` — API-specific notes
+- `backend/ARCHITECTURE.md` — backend layering and extension points

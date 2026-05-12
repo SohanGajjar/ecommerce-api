@@ -11,6 +11,10 @@ const rawEnvSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
+  /**
+   * Comma-separated list of allowed browser origins for CORS (e.g. the Vite dev server).
+   */
+  CORS_ORIGINS: z.string().default('http://localhost:5173'),
 });
 
 export type RawEnv = z.infer<typeof rawEnvSchema>;

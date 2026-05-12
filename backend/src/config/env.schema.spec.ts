@@ -9,6 +9,7 @@ describe('parseRawEnv', () => {
     expect(env.HOST).toBe('0.0.0.0');
     expect(env.PORT).toBe(3000);
     expect(env.LOG_LEVEL).toBe('info');
+    expect(env.CORS_ORIGINS).toBe('http://localhost:5173');
   });
 
   it('coerces PORT from strings', () => {
