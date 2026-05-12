@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { ApiError, getProducts, postCheckout } from '../api/client.js';
 import type { CheckoutResponse } from '../api/types.js';
 import { useCart } from '../context/cart-context.js';
+import { rememberCheckoutReceipt } from '../lib/checkout-receipt-cache.js';
 import { formatMoney } from '../lib/money.js';
 
 export function CheckoutPage() {
@@ -14,6 +15,7 @@ export function CheckoutPage() {
 
   const [discountCode, setDiscountCode] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [milestoneOrder, setMilestoneOrder] = useState<CheckoutResponse | null>(null);
 
   const catalog = products.data?.products ?? [];
   const subtotal = cart.subtotalCents(catalog);
@@ -27,7 +29,16 @@ export function CheckoutPage() {
       });
     },
     onSuccess: (order: CheckoutResponse) => {
+      rememberCheckoutReceipt(order);
       cart.clear();
+      if (order.rewardCoupon) {
+        const { code, percentOff } = order.rewardCoupon;
+        console.log(
+          `[nth-order] orderId=${order.orderId} code=${code} percentOff=${String(percentOff)}`,
+        );
+        setMilestoneOrder(order);
+        return;
+      }
       navigate(`/orders/${order.orderId}`, { state: { order } });
     },
     onError: (error: unknown) => {
@@ -40,15 +51,45 @@ export function CheckoutPage() {
     },
   });
 
-  const disabled = useMemo(() => cart.lines.length === 0 || checkout.isPending, [cart.lines.length, checkout.isPending]);
+  const submitDisabled = cart.lines.length === 0 || checkout.isPending;
+
+  if (milestoneOrder && milestoneOrder.rewardCoupon) {
+    const order = milestoneOrder;
+    const reward = milestoneOrder.rewardCoupon;
+    return (
+      <section className="stack">
+        <header className="page-header">
+          <h1>Milestone reward</h1>
+          <p className="lede">Nice — you hit a milestone order.</p>
+        </header>
+        <div className="panel stack">
+          <p className="panel__reward">
+            <strong>Your code:</strong> <code>{reward.code}</code> — {reward.percentOff}% off your next order
+            (single use).
+          </p>
+          <p className="muted small">It&apos;s on the receipt too. No email, sorry — copy if you need it.</p>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                navigate(`/orders/${order.orderId}`, { state: { order } });
+                setMilestoneOrder(null);
+              }}
+            >
+              View receipt
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="stack">
       <header className="page-header">
         <h1>Checkout</h1>
-        <p className="lede">
-          Totals are computed server-side so discount validation stays authoritative.
-        </p>
+        <p className="lede">Totals get recomputed on the server; the subtotal here is just a preview.</p>
       </header>
 
       {cart.lines.length === 0 ? (
@@ -89,9 +130,7 @@ export function CheckoutPage() {
                   autoComplete="off"
                 />
               </label>
-              <p className="muted small">
-                Leave blank for no discount. Invalid codes are rejected by the API.
-              </p>
+              <p className="muted small">Optional. Bad codes come back as errors from the API.</p>
             </div>
           </div>
 
@@ -101,7 +140,7 @@ export function CheckoutPage() {
             <Link className="button button--ghost" to="/cart">
               Back to cart
             </Link>
-            <button type="submit" className="button" disabled={disabled}>
+            <button type="submit" className="button" disabled={submitDisabled}>
               {checkout.isPending ? 'Placing order…' : 'Place order'}
             </button>
           </div>

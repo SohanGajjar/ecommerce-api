@@ -15,7 +15,7 @@ export function Layout() {
           <NavLink to="/" className="brand-link">
             Ridge Supply Co.
           </NavLink>
-          <p className="brand-tagline">Field-tested goods for everyday carry.</p>
+          <p className="brand-tagline">Small storefront demo.</p>
         </div>
 
         <nav className="top-bar__nav" aria-label="Primary">
@@ -40,8 +40,8 @@ export function Layout() {
 
       <footer className="footer">
         <p>
-          Demo storefront for the ecommerce exercise — API on <code>:3000</code>, UI on{' '}
-          <code>:5173</code>.
+          Dev API <code>:3040</code> (proxied as <code>/v1</code>) · UI <code>:5173</code> · cart lives in
+          the browser until checkout.
         </p>
       </footer>
     </div>

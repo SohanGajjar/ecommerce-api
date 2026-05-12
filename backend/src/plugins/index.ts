@@ -10,14 +10,12 @@ export interface PluginsOptions {
   env: AppEnv;
 }
 
-/**
- * Registers cross-cutting Fastify plugins in a stable order.
- */
+// order matters: sensible → cors → store on app
 export const registerPlugins = fp(
   async (app: FastifyInstance, opts: PluginsOptions) => {
     await app.register(sensible);
     await app.register(corsPlugin, { env: opts.env });
-    await app.register(memoryStorePlugin);
+    await app.register(memoryStorePlugin, { env: opts.env });
   },
   { name: 'register-plugins' },
 );

@@ -35,6 +35,7 @@ export interface CheckoutResponse {
   discountCents: number;
   totalCents: number;
   discountCodeApplied: string | null;
+  rewardCoupon: { code: string; percentOff: number } | null; // every Nth order, see env
 }
 
 export interface CheckoutRequest {

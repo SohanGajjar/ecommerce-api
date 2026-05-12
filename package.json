@@ -1,7 +1,7 @@
 {
   "name": "ecommerce-store",
   "private": true,
-  "description": "Monorepo for the ecommerce exercise (Fastify API + React storefront)",
+  "description": "Fastify API + React storefront (workspaces)",
   "workspaces": [
     "backend",
     "frontend"
@@ -10,7 +10,7 @@
     "node": ">=20.10.0"
   },
   "scripts": {
-    "dev": "concurrently -n backend,frontend -c blue,magenta \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "dev": "concurrently --kill-others-on-fail -n backend,frontend -c blue,magenta \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build -w backend && npm run build -w frontend",
     "lint": "npm run lint -w backend && npm run lint -w frontend",
     "format": "npm run format -w backend && npm run format -w frontend",

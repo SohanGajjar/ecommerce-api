@@ -3,10 +3,6 @@ import { getEnv } from '../config/env.js';
 
 export type LoggerBindings = Record<string, string | number | boolean | null | undefined>;
 
-/**
- * Minimal logger surface so routes and services do not depend on Pino types directly.
- * Fastify's `app.log` satisfies this shape at runtime.
- */
 export interface AppLogger {
   child(bindings: LoggerBindings): AppLogger;
   fatal(obj: unknown, msg?: string): void;

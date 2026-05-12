@@ -6,8 +6,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // so fetch('/v1/...') works without CORS drama in dev
       '/v1': {
-        target: 'http://127.0.0.1:3000',
+        // backend dev script binds 3040 so random junk on 3000 doesn't break you
+        target: 'http://127.0.0.1:3040',
         changeOrigin: true,
       },
     },

@@ -8,19 +8,19 @@ export function HomePage() {
   return (
     <section className="stack">
       <div className="panel">
-        <h1>Welcome back</h1>
+        <h1>Hi</h1>
         <p className="lede">
-          Browse the catalog, stage a cart locally, then check out against the in-memory API. Try
-          discount codes <code>WELCOME10</code> or <code>VIP15</code> at checkout.
+          Shop → cart (localStorage) → checkout. Try <code>WELCOME10</code> or <code>VIP15</code> if you
+          want a discount.
         </p>
       </div>
 
       <div className="panel">
-        <h2>API status</h2>
-        {health.isLoading ? <p>Checking `/v1/health`…</p> : null}
+        <h2>API</h2>
+        {health.isLoading ? <p>Pinging /v1/health…</p> : null}
         {health.isError ? (
           <p className="text-error">
-            Could not reach the API. Start the backend (`npm run dev -w backend`) and refresh.
+            API didn&apos;t answer — is <code>npm run dev</code> running from the repo root?
           </p>
         ) : null}
         {health.isSuccess ? (

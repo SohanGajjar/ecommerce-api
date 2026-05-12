@@ -8,9 +8,6 @@ export interface CorsPluginOptions {
   env: AppEnv;
 }
 
-/**
- * Browser clients (Vite dev server, deployed SPA origins) need explicit CORS allow-lists in production.
- */
 async function corsPluginImpl(app: FastifyInstance, opts: CorsPluginOptions): Promise<void> {
   const origins = opts.env.CORS_ORIGINS.split(',')
     .map((s) => s.trim())

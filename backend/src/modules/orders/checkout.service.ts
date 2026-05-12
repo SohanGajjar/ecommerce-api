@@ -27,17 +27,20 @@ export type CheckoutError =
   | { code: 'EMPTY_CART' }
   | { code: 'UNKNOWN_PRODUCT'; productId: string }
   | { code: 'INVALID_QUANTITY'; productId: string }
-  | { code: 'DISCOUNT_INVALID'; discountCode: string };
+  | { code: 'DISCOUNT_INVALID'; discountCode: string }
+  | { code: 'DISCOUNT_ALREADY_USED'; discountCode: string };
 
 export function roundMoneyCents(value: number): number {
   return Math.round(value);
 }
 
+// single optional % code; check redeemed set first so used codes read as "already used" not "invalid"
 export function computeCheckout(
   items: LineItemInput[],
   catalog: Map<string, CatalogProduct>,
   discountCode: string | null | undefined,
   validDiscounts: ReadonlyMap<string, number>,
+  redeemedDiscountCodes: ReadonlySet<string>,
 ): Result<CheckoutComputation, CheckoutError> {
   if (items.length === 0) {
     return err({ code: 'EMPTY_CART' });
@@ -75,6 +78,10 @@ export function computeCheckout(
   let discountCodeApplied: string | null = null;
 
   if (normalizedCode) {
+    if (redeemedDiscountCodes.has(normalizedCode)) {
+      return err({ code: 'DISCOUNT_ALREADY_USED', discountCode: normalizedCode });
+    }
+
     const percent = validDiscounts.get(normalizedCode);
     if (percent === undefined) {
       return err({ code: 'DISCOUNT_INVALID', discountCode: normalizedCode });

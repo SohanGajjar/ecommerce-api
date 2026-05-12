@@ -1,13 +1,26 @@
+import { useMemo } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
 import type { CheckoutResponse } from '../api/types.js';
+import { readCachedCheckoutReceipt } from '../lib/checkout-receipt-cache.js';
 import { formatMoney } from '../lib/money.js';
 
 export function OrderConfirmationPage() {
   const params = useParams();
   const location = useLocation();
   const state = location.state as { order?: CheckoutResponse } | undefined;
-  const receipt = state?.order;
+
+  const receipt = useMemo((): CheckoutResponse | undefined => {
+    const orderId = params.orderId;
+    if (!orderId) {
+      return undefined;
+    }
+    const fromState = state?.order;
+    if (fromState?.orderId === orderId) {
+      return fromState;
+    }
+    return readCachedCheckoutReceipt(orderId);
+  }, [params.orderId, state?.order]);
 
   if (!receipt) {
     return (
@@ -15,8 +28,8 @@ export function OrderConfirmationPage() {
         <div className="panel">
           <h1>Order</h1>
           <p className="text-error">
-            Receipt data is missing (try checking out again). Requested id:{' '}
-            <code>{params.orderId}</code>
+            Can&apos;t find that receipt in this tab (refresh nukes it, or you opened the URL cold).
+            Id: <code>{params.orderId}</code>
           </p>
           <Link className="text-link" to="/shop">
             Return to shop
@@ -31,8 +44,15 @@ export function OrderConfirmationPage() {
       <div className="panel">
         <h1>Thanks for your order</h1>
         <p className="lede">
-          Order <code>{receipt.orderId}</code> is stored in the API process memory for this demo.
+          Order <code>{receipt.orderId}</code>. Data&apos;s only in RAM on the server — restart clears it.
         </p>
+
+        {receipt.rewardCoupon ? (
+          <p className="panel__reward">
+            <strong>Milestone reward:</strong> use code <code>{receipt.rewardCoupon.code}</code> for{' '}
+            {receipt.rewardCoupon.percentOff}% off a future order.
+          </p>
+        ) : null}
 
         <dl className="kv">
           <div>

@@ -2,27 +2,25 @@ import { randomUUID } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
 
+import type { AppEnv } from '../config/env.js';
 import { AppError } from '../lib/errors.js';
 import { catalogById } from '../modules/catalog/catalog.js';
 import {
   type CheckoutError,
+  type LineItemInput,
   computeCheckout,
 } from '../modules/orders/checkout.service.js';
+import { getRedeemedDiscountCodes, recordDiscountRedemption } from '../modules/orders/discount-redemptions.js';
+import { mergeWithDynamicCodes } from '../modules/orders/discounts.js';
+import { getDynamicDiscountMap, resolveNthOrderCoupon } from '../modules/orders/nth-order-coupon.js';
+import { appendOrder, type PersistedOrder } from '../modules/orders/order-repository.js';
+import {
+  cartStateToLineItems,
+  clearServerCart,
+  loadCart,
+} from '../services/cart.service.js';
 
-import { ACTIVE_DISCOUNT_CODES } from '../modules/orders/discounts.js';
-
-interface StoredOrder {
-  orderId: string;
-  createdAtIso: string;
-  subtotalCents: number;
-  discountCents: number;
-  totalCents: number;
-  discountCodeApplied: string | null;
-}
-
-const ORDERS_STORE_KEY = 'orders:v1';
-
-function mapCheckoutError(error: CheckoutError): AppError {
+function toAppError(error: CheckoutError): AppError {
   switch (error.code) {
     case 'EMPTY_CART':
       return new AppError('Cart cannot be empty', 'EMPTY_CART', 400);
@@ -36,19 +34,25 @@ function mapCheckoutError(error: CheckoutError): AppError {
       return new AppError('Discount code is not valid', 'DISCOUNT_INVALID', 400, {
         discountCode: error.discountCode,
       });
-    default: {
-      throw new AppError('Unexpected checkout error', 'INTERNAL_ERROR', 500);
-    }
+    case 'DISCOUNT_ALREADY_USED':
+      return new AppError('Discount code has already been used', 'DISCOUNT_ALREADY_USED', 400, {
+        discountCode: error.discountCode,
+      });
+    default:
+      return new AppError('Unexpected checkout error', 'INTERNAL_ERROR', 500);
   }
 }
 
-export async function registerCheckoutRoutes(instance: FastifyInstance): Promise<void> {
+// body is either { cartId } or { items } — not both. SPA uses items.
+export async function registerCheckoutRoutes(instance: FastifyInstance, env: AppEnv): Promise<void> {
   instance.post('/checkout', {
     schema: {
       body: {
         type: 'object',
-        required: ['items'],
+        additionalProperties: false,
         properties: {
+          cartId: { type: 'string', minLength: 1 },
+          discountCode: { type: 'string' },
           items: {
             type: 'array',
             minItems: 1,
@@ -62,9 +66,7 @@ export async function registerCheckoutRoutes(instance: FastifyInstance): Promise
               },
             },
           },
-          discountCode: { type: 'string' },
         },
-        additionalProperties: false,
       },
       response: {
         200: {
@@ -77,6 +79,7 @@ export async function registerCheckoutRoutes(instance: FastifyInstance): Promise
             'discountCents',
             'totalCents',
             'discountCodeApplied',
+            'rewardCoupon',
           ],
           properties: {
             orderId: { type: 'string' },
@@ -86,39 +89,109 @@ export async function registerCheckoutRoutes(instance: FastifyInstance): Promise
             discountCents: { type: 'number' },
             totalCents: { type: 'number' },
             discountCodeApplied: { type: ['string', 'null'] },
+            rewardCoupon: {
+              anyOf: [
+                { type: 'null' },
+                {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['code', 'percentOff'],
+                  properties: {
+                    code: { type: 'string' },
+                    percentOff: { type: 'integer' },
+                  },
+                },
+              ],
+            },
           },
         },
       },
     },
     handler: async (request) => {
       const body = request.body as {
-        items: { productId: string; quantity: number }[];
+        cartId?: string;
+        items?: LineItemInput[];
         discountCode?: string | null;
       };
 
+      const hasCartId = typeof body.cartId === 'string' && body.cartId.trim().length > 0;
+      const hasItems = Array.isArray(body.items) && body.items.length > 0;
+
+      if (hasCartId === hasItems) {
+        throw new AppError(
+          'Provide exactly one of cartId (server cart) or items (inline lines)',
+          'INVALID_CHECKOUT_BODY',
+          400,
+        );
+      }
+
+      let lineItems: LineItemInput[];
+      let cartIdUsed: string | null = null;
+
+      if (hasCartId) {
+        const rawCartId = body.cartId;
+        if (typeof rawCartId !== 'string') {
+          throw new AppError('Invalid cartId', 'INVALID_CHECKOUT_BODY', 400);
+        }
+        cartIdUsed = rawCartId.trim();
+        const state = loadCart(instance.store, cartIdUsed);
+        lineItems = cartStateToLineItems(state);
+      } else {
+        const inlineItems = body.items;
+        if (!inlineItems) {
+          throw new AppError('Missing items', 'INVALID_CHECKOUT_BODY', 400);
+        }
+        lineItems = inlineItems;
+      }
+
+      const dynamicCodes = getDynamicDiscountMap(instance.store);
+      const allCodes = mergeWithDynamicCodes(dynamicCodes);
+      const redeemed = getRedeemedDiscountCodes(instance.store);
+
       const result = computeCheckout(
-        body.items,
+        lineItems,
         catalogById(),
         body.discountCode,
-        ACTIVE_DISCOUNT_CODES,
+        allCodes,
+        redeemed,
       );
 
       if (!result.ok) {
-        throw mapCheckoutError(result.error);
+        throw toAppError(result.error);
       }
 
       const orderId = randomUUID();
-      const stored: StoredOrder = {
+      const itemsPurchased = lineItems.reduce((sum, row) => sum + row.quantity, 0);
+
+      const stored: PersistedOrder = {
         orderId,
         createdAtIso: new Date().toISOString(),
         subtotalCents: result.value.subtotalCents,
         discountCents: result.value.discountCents,
         totalCents: result.value.totalCents,
         discountCodeApplied: result.value.discountCodeApplied,
+        itemsPurchased,
       };
 
-      const existing = (instance.store.get(ORDERS_STORE_KEY) as StoredOrder[] | undefined) ?? [];
-      instance.store.set(ORDERS_STORE_KEY, [...existing, stored]);
+      const orders = appendOrder(instance.store, stored);
+
+      if (result.value.discountCodeApplied) {
+        recordDiscountRedemption(instance.store, result.value.discountCodeApplied);
+      }
+
+      if (cartIdUsed) {
+        clearServerCart(instance.store, cartIdUsed);
+      }
+
+      const nth = resolveNthOrderCoupon(instance.store, env, orders.length);
+      const rewardCoupon =
+        nth.type === 'issued' || nth.type === 'already_issued' ? nth.coupon : null;
+
+      if (rewardCoupon) {
+        console.log(
+          `[nth-order] completedOrderCount=${String(orders.length)} code=${rewardCoupon.code} percentOff=${String(rewardCoupon.percentOff)}`,
+        );
+      }
 
       return {
         orderId,
@@ -128,6 +201,7 @@ export async function registerCheckoutRoutes(instance: FastifyInstance): Promise
         discountCents: result.value.discountCents,
         totalCents: result.value.totalCents,
         discountCodeApplied: result.value.discountCodeApplied,
+        rewardCoupon,
       };
     },
   });

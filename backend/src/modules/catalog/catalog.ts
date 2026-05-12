@@ -5,9 +5,7 @@ export interface CatalogProduct {
   priceCents: number;
 }
 
-/**
- * Static catalog for the exercise; later this becomes repository-backed data.
- */
+// fake catalog — swap for db later
 export const CATALOG_PRODUCTS: readonly CatalogProduct[] = [
   {
     id: 'sku-notebook',

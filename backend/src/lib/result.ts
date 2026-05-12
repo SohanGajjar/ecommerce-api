@@ -1,7 +1,3 @@
-/**
- * Discriminated union for outcomes that should not throw for control flow.
- * Prefer `AppError` + HTTP mapping at boundaries; use `Result` inside pure domain helpers.
- */
 export interface Ok<T> {
   ok: true;
   value: T;

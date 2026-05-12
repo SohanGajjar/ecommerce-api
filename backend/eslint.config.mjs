@@ -12,7 +12,6 @@ export default tseslint.config(
       'coverage/**',
       'eslint.config.mjs',
       'prettier.config.mjs',
-      'vitest.config.mjs',
     ],
   },
   eslint.configs.recommended,
@@ -21,7 +20,7 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        project: './tsconfig.eslint.json',
         tsconfigRootDir: import.meta.dirname,
       },
       globals: {
@@ -44,11 +43,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.spec.ts'],
+    files: ['**/*.spec.ts', '**/*.test.ts', 'tests/**/*.ts', 'vitest.config.ts'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
     },
   },
   pluginN.configs['flat/recommended-module'],

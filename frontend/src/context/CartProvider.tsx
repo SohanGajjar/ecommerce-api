@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, type ReactNode } from 'rea
 import type { CartLine, CatalogProduct } from '../api/types.js';
 import { CartContext } from './cart-context.js';
 
-const STORAGE_KEY = 'ecommerce-store:cart:v1';
+const STORAGE_KEY = 'ridge-cart-v1'; // survives refresh; cleared after successful checkout
 
 type CartState = {
   linesByProductId: Record<string, CartLine>;

@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-/**
- * Raw environment variables as read from `process.env`.
- * Centralizing reads here makes testing and validation predictable.
- */
 const rawEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().min(1).default('0.0.0.0'),
@@ -11,10 +7,13 @@ const rawEnvSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
-  /**
-   * Comma-separated list of allowed browser origins for CORS (e.g. the Vite dev server).
-   */
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+
+  DISCOUNT_EVERY_N_ORDERS: z.coerce.number().int().min(1).default(5),
+  DISCOUNT_NTH_PERCENT_OFF: z.coerce.number().int().min(1).max(99).default(20),
+
+  // empty = admin routes open (fine for local)
+  ADMIN_API_TOKEN: z.string().default(''),
 });
 
 export type RawEnv = z.infer<typeof rawEnvSchema>;

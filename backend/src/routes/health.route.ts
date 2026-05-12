@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { AppEnv } from '../config/env.js';
 
+// home page pings this; storeKeys is just a sanity check that the plugin ran
 export async function registerHealthRoutes(instance: FastifyInstance, env: AppEnv): Promise<void> {
   instance.get('/health', {
     schema: {
@@ -18,7 +19,12 @@ export async function registerHealthRoutes(instance: FastifyInstance, env: AppEn
         },
       },
     },
-    handler: async () => {
+    handler: async (): Promise<{
+      status: string;
+      uptimeSeconds: number;
+      env: string;
+      storeKeys: number;
+    }> => {
       return {
         status: 'ok',
         uptimeSeconds: Math.round(process.uptime()),

@@ -1,5 +1,6 @@
 import type { CheckoutRequest, CheckoutResponse, HealthResponse, ProductsResponse } from './types.js';
 
+// blank base = browser talks to Vite, which proxies /v1. Set VITE_API_BASE_URL when UI is hosted separately.
 const API_BASE = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? '';
 
 export function apiUrl(path: string): string {
@@ -50,7 +51,7 @@ function parseFailure(status: number, rawBody: string): ParsedApiFailure {
       };
     }
   } catch {
-    // ignore parse errors
+    // not json
   }
 
   return { status, rawBody };

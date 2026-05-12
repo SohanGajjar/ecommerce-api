@@ -2,6 +2,7 @@
   "name": "ecommerce-frontend",
   "private": true,
   "version": "0.1.0",
+  "description": "Vite React storefront",
   "type": "module",
   "scripts": {
     "dev": "vite",

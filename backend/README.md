@@ -1,29 +1,27 @@
-# ecommerce-backend
+# Backend (Fastify)
 
-Fastify service backing the storefront: catalog, checkout (with discount validation), and health checks.
+Implementation lives under `src/`. **Full API docs, curl examples, and env tables** are in the repo root [`README.md`](../README.md).
 
-## Commands
+## Scripts
 
 ```bash
 npm install
 npm run dev
 npm test
+npm run lint
+npm run typecheck
 ```
 
-## Configuration
+## Quick route index (`/v1`)
 
-See `.env.example`. `CORS_ORIGINS` should list every browser origin that will call the API directly (comma-separated). For the default Vite dev server, `http://localhost:5173` is already the default.
+| Method | Path |
+| ------ | ---- |
+| GET | `/health` |
+| GET | `/products` |
+| POST | `/cart/add` |
+| POST | `/checkout` |
+| GET | `/admin/stats` |
+| POST | `/admin/generate-discount` |
+| POST | `/admin/discounts/generate` (alias) |
 
-When developing the React app with the Vite proxy (`/v1` → `http://127.0.0.1:3000`), the browser talks to the Vite origin and the proxy forwards server-to-server, so CORS is less critical—but production SPAs still need explicit origins.
-
-## HTTP surface (v1)
-
-| Method | Path | Purpose |
-| ------ | ---- | ------- |
-| `GET` | `/v1/health` | Liveness + basic diagnostics |
-| `GET` | `/v1/products` | Catalog listing |
-| `POST` | `/v1/checkout` | Price cart lines, validate `discountCode`, persist order summary in memory |
-
-## Deeper docs
-
-- `ARCHITECTURE.md` — module layout and error contract
+See also [`ARCHITECTURE.md`](./ARCHITECTURE.md) and [`DECISIONS.md`](../DECISIONS.md).

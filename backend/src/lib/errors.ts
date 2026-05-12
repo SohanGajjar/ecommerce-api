@@ -1,7 +1,3 @@
-/**
- * Base type for expected, user-addressable failures (validation, conflicts, not found).
- * These map to HTTP 4xx responses with a stable machine-readable `code`.
- */
 export class AppError extends Error {
   public override readonly name = 'AppError';
 
@@ -32,8 +28,5 @@ export function isAppError(error: unknown): error is AppError {
 }
 
 export function isOperationalError(error: unknown): boolean {
-  if (isAppError(error)) {
-    return true;
-  }
-  return false;
+  return isAppError(error);
 }

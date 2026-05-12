@@ -6,10 +6,7 @@ export type AppEnv = RawEnv;
 
 let cached: AppEnv | undefined;
 
-/**
- * Loads and validates environment configuration once per process.
- * In tests, call `resetEnvCache()` between cases if you mutate `process.env`.
- */
+// memoized; tests hit resetEnvCache() when they mutate process.env
 export function getEnv(overrides?: NodeJS.ProcessEnv): AppEnv {
   if (cached && !overrides) {
     return cached;

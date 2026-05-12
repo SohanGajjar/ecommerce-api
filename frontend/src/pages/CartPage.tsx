@@ -31,7 +31,7 @@ export function CartPage() {
     <section className="stack">
       <header className="page-header">
         <h1>Your cart</h1>
-        <p className="lede">Quantities stay in local storage until you check out.</p>
+        <p className="lede">Stash here until you&apos;re ready — nothing hits the server yet.</p>
       </header>
 
       {cart.lines.length === 0 ? (

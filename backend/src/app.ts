@@ -11,10 +11,11 @@ import { registerRoutes } from './routes/index.js';
 
 export interface BuildAppOptions {
   env?: AppEnv;
-  /** Disable default request id generation (useful in tests). */
+  // tests disable this so request ids don't flap between snapshots
   disableRequestId?: boolean;
 }
 
+// shared by server.ts and vitest inject() — no listen()
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const env = options.env ?? getEnv();
 
